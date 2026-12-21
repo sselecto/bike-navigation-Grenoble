@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import 'dart:typed_data';
 ///   0x03 ROUTE_CHUNK {seq:u16, count:u8, (x_cm:i32,y_cm:i32)*count}
 ///   0x04 ROUTE_END   {}
 ///   0x05 ROUTE_CLEAR {}
+///   0x06 SCREEN_TIMEOUT {seconds:u16; 0 disables automatic screen-off}
 ///
 /// Positions are centimeters relative to a fixed home-origin local coordinate
 /// frame — the same one maps/build_map.py projected the on-device map into.
@@ -23,6 +25,9 @@ const int kPacketRouteStart = 0x02;
 const int kPacketRouteChunk = 0x03;
 const int kPacketRouteEnd = 0x04;
 const int kPacketRouteClear = 0x05;
+const int kPacketScreenTimeout = 0x06;
+const int kPacketMediaState = 0x0B;
+const int kPacketMediaCommand = 0x0C;
 
 const int modeHome = 0;
 const int modeNav = 1;
@@ -42,7 +47,8 @@ double _degToRad(double deg) => deg * pi / 180.0;
 /// points must go through this before being sent over BLE, or they won't line
 /// up with the roads/water/parks already baked into the device's map.
 ({double x, double y}) projectLatLon(double lat, double lon) {
-  final x = earthRadiusM * _degToRad(lon - originLon) * cos(_degToRad(originLat));
+  final x =
+      earthRadiusM * _degToRad(lon - originLon) * cos(_degToRad(originLat));
   final y = earthRadiusM * _degToRad(lat - originLat);
   return (x: x, y: y);
 }
@@ -52,13 +58,33 @@ Uint8List buildTelemetry({
   required double yMeters,
   required double headingDeg,
   required int mode,
+  int turnCode = 0,
+  int turnDistance = 0,
 }) {
-  final data = ByteData(12);
+  final data = ByteData(15);
   data.setUint8(0, kPacketTelemetry);
   data.setInt32(1, (xMeters * 100).round(), Endian.little);
   data.setInt32(5, (yMeters * 100).round(), Endian.little);
   data.setInt16(9, (headingDeg * 10).round(), Endian.little);
   data.setUint8(11, mode);
+  data.setUint8(12, turnCode);
+  data.setUint16(13, turnDistance.clamp(0, 65535), Endian.little);
+  return data.buffer.asUint8List();
+}
+
+// Trip statistics fit the default 20-byte BLE payload.
+Uint8List buildTripStats({
+  required int tripMeters,
+  required int totalMeters,
+  required int elapsedSeconds,
+  required int arrivalMinute,
+}) {
+  final data = ByteData(15);
+  data.setUint8(0, 0x07);
+  data.setUint32(1, tripMeters.clamp(0, 0xffffffff), Endian.little);
+  data.setUint32(5, totalMeters.clamp(0, 0xffffffff), Endian.little);
+  data.setUint32(9, elapsedSeconds.clamp(0, 0xffffffff), Endian.little);
+  data.setUint16(13, arrivalMinute.clamp(0, 65535), Endian.little);
   return data.buffer.asUint8List();
 }
 
@@ -85,3 +111,76 @@ Uint8List buildRouteChunk(int seq, List<({double x, double y})> points) {
 Uint8List buildRouteEnd() => Uint8List.fromList([kPacketRouteEnd]);
 
 Uint8List buildRouteClear() => Uint8List.fromList([kPacketRouteClear]);
+
+Uint8List buildScreenTimeout(int seconds) {
+  final data = ByteData(3);
+  data.setUint8(0, kPacketScreenTimeout);
+  data.setUint16(1, seconds, Endian.little);
+  return data.buffer.asUint8List();
+}
+
+/// 0x09 NOTIFICATION {title_bytes:u8, message_bytes:u8, UTF-8 title, message}.
+/// Firmware shows a transient banner and clears it after eight seconds.
+Uint8List buildNotificationPacket(String title, String message) {
+  List<int> utf8Prefix(String input, int limit) {
+    final bytes = utf8.encode(input);
+    if (bytes.length <= limit) return bytes;
+    final output = <int>[];
+    for (final rune in input.runes) {
+      final encoded = utf8.encode(String.fromCharCode(rune));
+      if (output.length + encoded.length > limit) break;
+      output.addAll(encoded);
+    }
+    return output;
+  }
+
+  final titleBytes = utf8Prefix(title.trim(), 24);
+  final messageBytes = utf8Prefix(message.trim(), 96);
+  if (titleBytes.isEmpty && messageBytes.isEmpty) {
+    throw ArgumentError('La notification ne contient aucun texte.');
+  }
+  return Uint8List.fromList([
+    0x09,
+    titleBytes.length,
+    messageBytes.length,
+    ...titleBytes,
+    ...messageBytes,
+  ]);
+}
+
+Uint8List buildNotificationClearPacket() => Uint8List.fromList([0x0A]);
+
+/// 0x0B MEDIA_STATE {playing:u8, volume:u8, title_len:u8, artist_len:u8,
+/// source_len:u8, UTF-8 title, artist, source app}.
+Uint8List buildMediaStatePacket({
+  required bool playing,
+  required int volume,
+  required String title,
+  required String artist,
+  required String source,
+}) {
+  List<int> utf8Prefix(String input, int limit) {
+    final output = <int>[];
+    for (final rune in input.trim().runes) {
+      final encoded = utf8.encode(String.fromCharCode(rune));
+      if (output.length + encoded.length > limit) break;
+      output.addAll(encoded);
+    }
+    return output;
+  }
+
+  final titleBytes = utf8Prefix(title, 48);
+  final artistBytes = utf8Prefix(artist, 32);
+  final sourceBytes = utf8Prefix(source, 20);
+  return Uint8List.fromList([
+    kPacketMediaState,
+    playing ? 1 : 0,
+    volume.clamp(0, 100),
+    titleBytes.length,
+    artistBytes.length,
+    sourceBytes.length,
+    ...titleBytes,
+    ...artistBytes,
+    ...sourceBytes,
+  ]);
+}

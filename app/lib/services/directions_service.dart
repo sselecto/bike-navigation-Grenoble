@@ -47,13 +47,15 @@ class DirectionsStep {
   final List<LatLng> polylinePoints;
   final double distanceMeters;
   final String instruction;
+  final int turnCode;
 
   const DirectionsStep(
       {required this.startLocation,
       required this.endLocation,
       required this.polylinePoints,
       required this.distanceMeters,
-      required this.instruction});
+      required this.instruction,
+      this.turnCode = 0});
 }
 
 class DirectionsRoute {
@@ -93,10 +95,10 @@ class DirectionsMode {
 
 /// Recherche OpenStreetMap et calculs de trajet BRouter, sans clé ni compte.
 class DirectionsService {
-  static const _userAgent =
-      'BikeNavigationGrenoble/1.0';
+  static const _userAgent = 'BikeNavigationGrenoble/1.0';
   DateTime _lastRequest = DateTime.fromMillisecondsSinceEpoch(0);
   final Map<String, List<SelectedPlace>> _searchCache = {};
+  String? lastSearchError;
 
   static const routeModes = <DirectionsMode>[
     DirectionsMode('fast', 'Rapide', 'fastbike-lowtraffic'),
@@ -118,7 +120,11 @@ class DirectionsService {
     final query = input.trim();
     if (query.length < 2) return [];
     final key = query.toLowerCase();
-    if (_searchCache.containsKey(key)) return _searchCache[key]!;
+    if (_searchCache.containsKey(key)) {
+      lastSearchError = null;
+      return _searchCache[key]!;
+    }
+    lastSearchError = null;
     await _respectRateLimit();
     final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
       'format': 'jsonv2',
@@ -129,10 +135,14 @@ class DirectionsService {
       'accept-language': 'fr',
     });
     try {
-      final response = await http.get(uri,
-          headers: {'User-Agent': _userAgent, 'Accept-Language': 'fr'});
+      final response = await http.get(uri, headers: {
+        'User-Agent': _userAgent,
+        'Accept-Language': 'fr'
+      }).timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
         debugPrint('[DirectionsService] search HTTP ${response.statusCode}');
+        lastSearchError =
+            'Le service de recherche ne répond pas pour le moment.';
         return [];
       }
       final rows = jsonDecode(response.body) as List<dynamic>;
@@ -148,6 +158,8 @@ class DirectionsService {
       return results;
     } catch (e) {
       debugPrint('[DirectionsService] search failed: $e');
+      lastSearchError =
+          'Connexion impossible au service de recherche. Vérifiez Internet puis réessayez.';
       return [];
     }
   }
@@ -186,7 +198,9 @@ class DirectionsService {
       ...mode.parameters,
     });
     try {
-      final response = await http.get(uri, headers: {'User-Agent': _userAgent});
+      final response = await http.get(uri, headers: {
+        'User-Agent': _userAgent
+      }).timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {
         debugPrint(
             '[DirectionsService] ${mode.id} route HTTP ${response.statusCode}');
@@ -242,6 +256,7 @@ class DirectionsService {
         distanceMeters:
             cumulativeDistances[endIndex] - cumulativeDistances[startIndex],
         instruction: _brouterInstruction(code, exit),
+        turnCode: code,
       ));
     }
     if (steps.isEmpty) {
@@ -306,6 +321,10 @@ class DirectionsService {
             : 'Au rond-point, continuer.';
       case 14:
         return 'Au rond-point, prendre la sortie à gauche.';
+      case 17:
+        return 'Prendre la sortie à gauche.';
+      case 18:
+        return 'Prendre la sortie à droite.';
       case 16:
         return 'Continuer tout droit.';
       case 100:

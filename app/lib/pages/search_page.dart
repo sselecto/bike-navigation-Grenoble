@@ -20,6 +20,8 @@ class _SearchPageState extends State<SearchPage> {
   List<SelectedPlace> _results = [];
   List<SelectedPlace> _recentPlaces = [];
   bool _searching = false;
+  bool _hasSearched = false;
+  String? _searchError;
 
   @override
   void initState() {
@@ -40,18 +42,27 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _onChanged(String value) {
-    setState(() {});
-    if (value.isEmpty) setState(() => _results = []);
+    setState(() {
+      _results = [];
+      _hasSearched = false;
+      _searchError = null;
+    });
   }
 
   Future<void> _search() async {
     if (_controller.text.trim().length < 2) return;
-    setState(() => _searching = true);
-    final results =
-        await context.read<Notifier>().searchPlaces(_controller.text);
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _searching = true;
+      _hasSearched = true;
+      _searchError = null;
+    });
+    final notifier = context.read<Notifier>();
+    final results = await notifier.searchPlaces(_controller.text);
     if (mounted) {
       setState(() {
         _results = results;
+        _searchError = notifier.searchError;
         _searching = false;
       });
     }
@@ -102,7 +113,16 @@ class _SearchPageState extends State<SearchPage> {
         ),
       )),
       body: _searching
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 14),
+                  Text('Recherche des adresses…'),
+                ],
+              ),
+            )
           : recent
               ? _recentPlaces.isEmpty
                   ? const Center(
@@ -111,11 +131,42 @@ class _SearchPageState extends State<SearchPage> {
                   : _buildList(
                       _recentPlaces, notifier.userLocation, Icons.history)
               : _results.isEmpty
-                  ? const Center(
-                      child: Text(
-                          'Saisissez une destination puis appuyez sur la loupe'))
+                  ? _buildSearchMessage()
                   : _buildList(
                       _results, notifier.userLocation, Icons.place_outlined),
+    );
+  }
+
+  Widget _buildSearchMessage() {
+    if (!_hasSearched) {
+      return const Center(
+        child: Text(
+            'Saisissez une rue, un numéro ou un lieu puis lancez la recherche.'),
+      );
+    }
+    final error = _searchError;
+    if (error == null) {
+      return const Center(
+          child: Text('Aucun résultat. Essayez un nom de rue et une commune.'));
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off_outlined, size: 36),
+            const SizedBox(height: 12),
+            Text(error, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              onPressed: _search,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Réessayer'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -128,7 +179,11 @@ class _SearchPageState extends State<SearchPage> {
           final distance = _distanceLabel(place, origin);
           return ListTile(
               leading: Icon(icon),
-              title: Text(place.description),
+              title: Text(
+                place.description,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               trailing: distance == null ? null : Text(distance),
               onTap: () => _select(place));
         },

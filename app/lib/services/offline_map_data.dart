@@ -121,17 +121,19 @@ class OfflineMapData {
     final wayCount = data.getUint32(offset, Endian.little);
     offset += 4;
     final ways = List<MapWay>.generate(wayCount, (_) {
-      final cls = data.getUint8(offset);
-      final cx = data.getInt16(offset + 1, Endian.little).toDouble();
-      final cy = data.getInt16(offset + 3, Endian.little).toDouble();
-      final radius = data.getUint16(offset + 5, Endian.little).toDouble();
+      final flags = data.getUint8(offset);
+      final cls = flags & 0x7f;
+      final scale = (flags & 0x80) != 0 ? 2.0 : 1.0;
+      final cx = data.getInt16(offset + 1, Endian.little) * scale;
+      final cy = data.getInt16(offset + 3, Endian.little) * scale;
+      final radius = data.getUint16(offset + 5, Endian.little) * scale;
       final pointCount = data.getUint16(offset + 7, Endian.little);
       offset += 9;
 
       final points = Float32List(pointCount * 2);
       for (var p = 0; p < pointCount; p++) {
-        points[p * 2] = data.getInt16(offset, Endian.little).toDouble();
-        points[p * 2 + 1] = data.getInt16(offset + 2, Endian.little).toDouble();
+        points[p * 2] = data.getInt16(offset, Endian.little) * scale;
+        points[p * 2 + 1] = data.getInt16(offset + 2, Endian.little) * scale;
         offset += 4;
       }
       return MapWay(cls: cls, cx: cx, cy: cy, radius: radius, points: points);

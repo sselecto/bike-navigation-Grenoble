@@ -19,7 +19,7 @@ Format (little-endian), two sections, in the order the device draws them:
             i16, i16            centroid x, y (meters, relative to origin)
             u16                 radius  (meters, max dist from centroid to any point)
             u16                 point_count
-            point_count * (i16 x, i16 y)   absolute coords, meters relative to origin
+            point_count * (i16 x, i16 y)   coordinates in units of 1 m or 2 m
 """
 import struct
 from dataclasses import dataclass
@@ -34,6 +34,9 @@ CLASS_NAMES = {
     5: "path/track",
     6: "water",
     7: "bicycle route",
+    8: "service",
+    9: "footway",
+    10: "steps",
 }
 
 POLY_CLASS_NAMES = {
@@ -93,7 +96,9 @@ def load(path: Path) -> MapData:
         pts = struct.unpack_from(f"<{point_count * 2}h", data, offset)
         offset += point_count * 4
         points = list(zip(pts[0::2], pts[1::2]))
-        ways.append(Way(cls, cx, cy, radius, points))
+        scale = 2 if cls & 0x80 else 1
+        ways.append(Way(cls & 0x7f, cx * scale, cy * scale, radius * scale,
+                        [(x * scale, y * scale) for x, y in points]))
 
     assert offset == len(data), f"trailing bytes: read {offset}, file is {len(data)}"
     return MapData(polygons, ways)

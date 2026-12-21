@@ -1,0 +1,49 @@
+# Secrets and local configuration
+.env
+*.env
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Claude Code's personal/local settings — not shared project config
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Map pipeline: exclude the large source extract and temporary files. The
+# generated map assets needed by the app and firmware stay in the repository.
+maps/*.osm.pbf
+maps/roads_raw.geojson
+maps/areas_raw.geojson
+maps/thames_tidal_os.geojson
+
+# Local parser downloads/copies; the required parser lives in maps/tools/.
+/work/
+
+# firmware/: vendored third-party Arduino library — install it yourself
+# (Arduino Library Manager or PlatformIO), see README. Our own hardware
+# config lives in firmware/libaries/TFT_eSPI_Setups/, which IS tracked.
+firmware/libaries/TFT_eSPI/
+
+# Arduino CLI build products are local and reproducible; keep them out of Git.
+firmware/src/build/
+
+# app/: Flutter's own generated files (app/.gitignore, app/ios/.gitignore,
+# app/android/.gitignore already cover most of this — this is just the
+# equivalent at repo root, for tools run from here by mistake).
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Original, un-stripped photos (contain GPS EXIF) — README uses the
+# metadata-stripped copies in docs/images/.
+photos/
+
+# Personal build settings
+app/android/local.properties

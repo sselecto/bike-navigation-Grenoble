@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'ble_protocol.dart';
+import 'route_simplifier.dart';
 
 enum BleStatus { disconnected, scanning, connecting, connected }
 
@@ -13,10 +14,17 @@ enum BleStatus { disconnected, scanning, connecting, connected }
 /// connection genuinely persists across navigation instead of each page
 /// reconnecting from scratch.
 class BleService {
+  BleService({this.onMediaCommand});
+
+  final void Function(int command)? onMediaCommand;
   BluetoothDevice? _device;
   BluetoothCharacteristic? _characteristic;
+  StreamSubscription<List<int>>? _characteristicValueSub;
   StreamSubscription<BluetoothConnectionState>? _connectionStateSub;
   Timer? _supervisorTimer;
+  Future<void> _writeQueue = Future<void>.value();
+  int _routeGeneration = 0;
+  bool _disposed = false;
   bool _busy = false; // guards against overlapping scan/connect attempts
 
   final _statusController = StreamController<BleStatus>.broadcast();
@@ -29,14 +37,16 @@ class BleService {
 
   void _setStatus(BleStatus s) {
     _status = s;
-    _statusController.add(s);
+    if (!_disposed) _statusController.add(s);
   }
 
   /// Starts the scan/connect/reconnect supervisor loop. Safe to call
   /// repeatedly — subsequent calls just reset the timer.
   void start() {
+    if (_disposed) return;
     _supervisorTimer?.cancel();
-    _supervisorTimer = Timer.periodic(const Duration(seconds: 3), (_) => _tick());
+    _supervisorTimer =
+        Timer.periodic(const Duration(seconds: 3), (_) => _tick());
     _tick();
   }
 
@@ -78,23 +88,21 @@ class BleService {
     });
 
     try {
-      // Filter on our service UUID, not device name — far more reliable across
-      // platforms (a device's advertised name often only lands in a separate
-      // scan-response packet that doesn't merge consistently everywhere, the
-      // service UUID rides in the primary advertisement packet and matches
-      // every time).
+      // Filter on the service UUID, then verify the characteristic after connecting.
       await FlutterBluePlus.startScan(
         withServices: [Guid(bleServiceUuid)],
         timeout: const Duration(seconds: 8),
       );
-      await completer.future.timeout(const Duration(seconds: 8), onTimeout: () {});
+      await completer.future
+          .timeout(const Duration(seconds: 8), onTimeout: () {});
     } catch (_) {
-      // scan failed to start — fall through and retry on the next tick
+      // The supervisor retries if scanning fails.
     } finally {
       await sub.cancel();
       if (FlutterBluePlus.isScanningNow) await FlutterBluePlus.stopScan();
     }
 
+    if (_disposed) return;
     if (found == null) {
       _setStatus(BleStatus.disconnected);
       return;
@@ -133,8 +141,23 @@ class BleService {
         return;
       }
 
+      if (_disposed || !device.isConnected) {
+        await device.disconnect();
+        _teardown();
+        _setStatus(BleStatus.disconnected);
+        return;
+      }
       _device = device;
       _characteristic = characteristic;
+      if (characteristic.properties.notify) {
+        await characteristic.setNotifyValue(true);
+        _characteristicValueSub =
+            characteristic.onValueReceived.listen((value) {
+          if (value.length >= 2 && value[0] == kPacketMediaCommand) {
+            onMediaCommand?.call(value[1]);
+          }
+        });
+      }
       _setStatus(BleStatus.connected);
     } catch (_) {
       try {
@@ -148,21 +171,31 @@ class BleService {
   }
 
   void _teardown() {
+    _routeGeneration++;
     _connectionStateSub?.cancel();
     _connectionStateSub = null;
+    _characteristicValueSub?.cancel();
+    _characteristicValueSub = null;
     _device = null;
     _characteristic = null;
   }
 
-  Future<void> _write(List<int> bytes, {required bool withoutResponse}) async {
-    final c = _characteristic;
-    if (c == null) return;
-    try {
-      await c.write(bytes, withoutResponse: withoutResponse);
-    } catch (_) {
-      // a write failing here almost always means the link just dropped —
-      // the connectionState listener above will notice and tear down/retry.
-    }
+  // Android GATT operations must be serialized, including writes without
+  // response. Capture the characteristic so old writes cannot reach a new link.
+  Future<bool> _write(List<int> bytes, {required bool withoutResponse}) {
+    final characteristic = _characteristic;
+    if (characteristic == null) return Future<bool>.value(false);
+    final operation = _writeQueue.then((_) async {
+      if (!identical(characteristic, _characteristic)) return false;
+      try {
+        await characteristic.write(bytes, withoutResponse: withoutResponse);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    });
+    _writeQueue = operation.then<void>((_) {});
+    return operation;
   }
 
   Future<void> sendTelemetry({
@@ -170,11 +203,64 @@ class BleService {
     required double yMeters,
     required double headingDeg,
     required int mode,
-  }) {
-    return _write(
-      buildTelemetry(xMeters: xMeters, yMeters: yMeters, headingDeg: headingDeg, mode: mode),
+    int turnCode = 0,
+    int turnDistance = 0,
+  }) async {
+    await _write(
+      buildTelemetry(
+          xMeters: xMeters,
+          yMeters: yMeters,
+          headingDeg: headingDeg,
+          mode: mode,
+          turnCode: turnCode,
+          turnDistance: turnDistance),
       withoutResponse: true,
     );
+  }
+
+  Future<void> sendNotification(String title, String message) async {
+    if (!isConnected) return;
+    await _write(buildNotificationPacket(title, message),
+        withoutResponse: false);
+  }
+
+  Future<void> clearNotification() async {
+    await _write(buildNotificationClearPacket(), withoutResponse: false);
+  }
+
+  Future<void> sendMediaState({
+    required bool playing,
+    required int volume,
+    required String title,
+    required String artist,
+    required String source,
+  }) async {
+    if (!isConnected) return;
+    await _write(
+      buildMediaStatePacket(
+        playing: playing,
+        volume: volume,
+        title: title,
+        artist: artist,
+        source: source,
+      ),
+      withoutResponse: false,
+    );
+  }
+
+  Future<void> sendTripStats({
+    required int tripMeters,
+    required int totalMeters,
+    required int elapsedSeconds,
+    required int arrivalMinute,
+  }) async {
+    await _write(
+        buildTripStats(
+            tripMeters: tripMeters,
+            totalMeters: totalMeters,
+            elapsedSeconds: elapsedSeconds,
+            arrivalMinute: arrivalMinute),
+        withoutResponse: true);
   }
 
   /// Sends a full route as ROUTE_START, N ROUTE_CHUNKs sized to the connection's
@@ -183,23 +269,44 @@ class BleService {
   /// matters more than raw speed.
   Future<void> sendRoute(List<({double x, double y})> points) async {
     if (!isConnected || points.isEmpty) return;
+    final generation = ++_routeGeneration;
+    points = simplifyRoute(points);
     // Each point is 8 bytes; leave 3 bytes of ATT overhead and 4 bytes for our
     // own chunk header (type+seq+count) out of the negotiated MTU.
     final chunkPoints = (((mtu - 3) - 4) / 8).floor().clamp(1, 255);
 
-    await _write(buildRouteStart(points.length), withoutResponse: false);
+    if (!await _write(buildRouteStart(points.length), withoutResponse: false)) {
+      return;
+    }
     var seq = 0;
     for (var i = 0; i < points.length; i += chunkPoints) {
+      if (generation != _routeGeneration) return;
       final chunk = points.sublist(i, min(i + chunkPoints, points.length));
-      await _write(buildRouteChunk(seq, chunk), withoutResponse: false);
+      if (!await _write(buildRouteChunk(seq, chunk), withoutResponse: false)) {
+        return;
+      }
       seq++;
     }
-    await _write(buildRouteEnd(), withoutResponse: false);
+    if (generation == _routeGeneration) {
+      await _write(buildRouteEnd(), withoutResponse: false);
+    }
   }
 
-  Future<void> clearRoute() => _write(buildRouteClear(), withoutResponse: false);
+  Future<void> sendHeartbeat() async {
+    await _write([0x08], withoutResponse: true);
+  }
+
+  Future<void> clearRoute() async {
+    _routeGeneration++;
+    await _write(buildRouteClear(), withoutResponse: false);
+  }
+
+  Future<void> sendScreenTimeout(int seconds) async {
+    await _write(buildScreenTimeout(seconds), withoutResponse: false);
+  }
 
   void dispose() {
+    _disposed = true;
     unawaited(stop());
     _statusController.close();
   }

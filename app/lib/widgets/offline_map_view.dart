@@ -27,7 +27,7 @@ class RoadStyle {
   const RoadStyle(this.color, this.widthM);
 }
 
-// class 0..7 -> road classes, waterways, and signed bicycle routes
+// Road classes, waterways, bicycle routes and local paths.
 const List<RoadStyle> roadStyles = [
   RoadStyle(roadMajor, 10.0),
   RoadStyle(roadMajor, 7.0),
@@ -37,7 +37,13 @@ const List<RoadStyle> roadStyles = [
   RoadStyle(roadMinor, 3.5),
   RoadStyle(colorBlue, 8.5),
   RoadStyle(cycleRouteColor, 5.0),
+  RoadStyle(Color(0xFFC5C5C5), 2.5),
+  RoadStyle(Color(0xFFB8B8B8), 2.0),
+  RoadStyle(Color(0xFFA8A8A8), 2.0),
 ];
+
+// Draw narrow paths first, with major roads and bicycle routes on top.
+const List<int> roadDrawOrder = [8, 9, 10, 6, 5, 4, 3, 2, 1, 0, 7];
 
 // polygon class 0..1 -> green, water
 const List<Color> polyFillColors = [colorGreen, colorBlue];
@@ -354,7 +360,7 @@ class _OfflineMapPainter extends CustomPainter {
   ) {
     // Batched per class (7 classes) into one combined Path each, per the
     // validated rendering approach — cuts ~20,500 draw calls down to ~7.
-    for (var cls = 0; cls < roadStyles.length; cls++) {
+    for (final cls in roadDrawOrder) {
       final style = roadStyles[cls];
       final path = Path();
       var any = false;

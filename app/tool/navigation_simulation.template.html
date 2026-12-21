@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navigation vélo — simulation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#eef4f7;font:16px system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:24px}h1{font-size:clamp(26px,5vw,42px);margin:0 0 8px}p{color:#b4c5d0;line-height:1.5}
+.controls,.panel{background:#1b2731;border:1px solid #344450;border-radius:18px;padding:16px}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:20px 0}
+button,select{font:inherit;border:1px solid #536674;background:#263743;color:#fff;padding:10px 15px;border-radius:10px}
+button{cursor:pointer}button:first-child{background:#8ee4bf;color:#10251c;border:0;font-weight:650}
+input[type=range]{width:100%;accent-color:#8ee4bf}.layout{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
+canvas{display:block;width:100%;border-radius:12px;background:#17242c}.round{width:min(235px,100%);aspect-ratio:1;border:8px solid #435260;border-radius:50%;margin:12px auto;display:flex;flex-direction:column;justify-content:center;align-items:center;background:#101820;overflow:hidden;text-align:center}
+.arrow{font-size:clamp(48px,10vw,90px);line-height:1;color:#fff}.distance{font-size:24px;font-weight:700}
+small,.muted{color:#a7bac7}.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
+.metric{background:#142029;padding:12px;border-radius:10px}.metric b{display:block;font-size:23px}
+#event{min-height:44px;color:#8ee4bf;font-weight:650}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin:12px 0;color:#b4c5d0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px}
+@media(max-width:680px){.layout{grid-template-columns:1fr}main{padding:14px}}
+</style>
+<main>
+<h1>Simulation de navigation vélo</h1>
+<p>Positions GPS fictives et carte schématique. Les calculs de progression et de distance utilisent le code du projet. Aucun téléphone ni écran réel n’est piloté.</p>
+<div class="controls">
+<button id="play">▶ Lecture</button><button id="reset">Recommencer</button>
+<select id="scenario" aria-label="Scénario"><option value="normal">Trajet normal</option><option value="detour">Détour et recalcul</option></select>
+<label><input type="checkbox" id="voice"> Voix du navigateur</label>
+<input id="position" type="range" min="0" value="0" aria-label="Avancement">
+</div>
+<div class="layout">
+<section class="panel">
+<h2>Carte du trajet</h2>
+<canvas id="map" width="640" height="500" aria-label="Carte schématique du trajet"></canvas>
+<div class="legend"><span><i style="background:#ffb454"></i>Itinéraire</span><span><i style="background:#8ee4bf"></i>Vélo</span><span><i style="background:#6ea8ed"></i>Distance parcourue</span></div>
+<div id="event" aria-live="polite"></div>
+</section>
+<section class="panel">
+<h2>Écran du vélo</h2>
+<div class="round"><small id="status">Guidage</small><div class="arrow" id="arrow">↑</div><div class="distance" id="distance"></div><small id="caption">Prochain virage</small></div>
+<div class="metrics">
+<div class="metric"><small>Distance parcourue</small><b id="trip"></b></div>
+<div class="metric"><small>Temps simulé</small><b id="time"></b></div>
+<div class="metric"><small>Distance restante</small><b id="remaining"></b></div>
+<div class="metric"><small>Position</small><b id="frame"></b></div>
+</div>
+</section>
+</div>
+</main>
+<script>
+const data=/* SIMULATION_DATA */;
+const el=id=>document.getElementById(id);
+let index=0, timer=null;
+const frames=()=>data[el('scenario').value];
+const ctx=el('map').getContext('2d');
+const project=(x,y)=>[80+(x+20)*2.25,335-y*2.15];
+function line(points,color,width,dash=[]){
+ ctx.beginPath();points.forEach(([x,y],i)=>{const [a,b]=project(x,y);i?ctx.lineTo(a,b):ctx.moveTo(a,b)});
+ ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);
+}
+function dot(x,y,r,color){const [a,b]=project(x,y);ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill()}
+function render(){
+ const list=frames(), f=list[index];el('position').max=list.length-1;el('position').value=index;
+ ctx.fillStyle='#17242c';ctx.fillRect(0,0,640,500);
+ for(let x=-30;x<240;x+=20)line([[x,-80],[x,135]],'#293a44',2);
+ for(let y=-80;y<140;y+=20)line([[-30,y],[240,y]],'#293a44',2);
+ line(f.route,'#152028',14);line(f.route,'#ffb454',8);
+ line(list.slice(0,index+1).map(v=>[v.x,v.y]),'#6ea8ed',4);
+ const end=f.route.at(-1);dot(end[0],end[1],8,'#ffb454');dot(f.x,f.y,13,'#0e191f');dot(f.x,f.y,9,'#8ee4bf');
+ el('status').textContent=f.arrived?'Arrivé':'Guidage';
+ el('arrow').textContent=f.arrived?'✓':({1:'↑',2:'↰',5:'↱'})[f.code]||'↑';
+ el('distance').textContent=f.arrived?'Arrivée':f.distance+' m';
+ el('caption').textContent=f.arrived?'Destination':f.code===1?'Continuer':'Prochain virage';
+ el('trip').textContent=(f.trip/1000).toFixed(2).replace('.',',')+' km';
+ el('time').textContent=Math.floor(f.seconds/60)+':'+String(f.seconds%60).padStart(2,'0');
+ el('remaining').textContent=f.remaining+' m';el('frame').textContent=(index+1)+' / '+list.length;
+ el('event').textContent=f.event||'';
+}
+function stop(){if(timer!==null)clearInterval(timer);timer=null;el('play').textContent='▶ Lecture'}
+function advance(){
+ const list=frames();if(index>=list.length-1){stop();return}
+ index++;render();
+ const event=list[index].event;
+ if(el('voice').checked && 'speechSynthesis' in window && event.startsWith('Tourner')){
+  const u=new SpeechSynthesisUtterance(event);u.lang='fr-FR';speechSynthesis.speak(u);
+ }
+}
+el('play').onclick=()=>{if(timer!==null){stop();return}if(index>=frames().length-1)index=0;render();el('play').textContent='Ⅱ Pause';timer=setInterval(advance,250)};
+el('reset').onclick=()=>{stop();index=0;render()};
+el('scenario').onchange=()=>{stop();index=0;render()};
+el('position').oninput=e=>{stop();index=Number(e.target.value);render()};
+render();
+</script></html>

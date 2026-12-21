@@ -46,7 +46,8 @@ class RouteProgress {
   double t = segLenSq == 0 ? 0.0 : ((px - ax) * dx + (py - ay) * dy) / segLenSq;
   t = t.clamp(0.0, 1.0);
   final projX = ax + t * dx, projY = ay + t * dy;
-  final distToSegment = sqrt((px - projX) * (px - projX) + (py - projY) * (py - projY));
+  final distToSegment =
+      sqrt((px - projX) * (px - projX) + (py - projY) * (py - projY));
   final segLen = sqrt(segLenSq);
   return (t: t, distToSegment: distToSegment, alongTrackM: t * segLen);
 }
@@ -79,7 +80,8 @@ class RouteTracker {
   /// [stepBoundariesM]: cumulative distance-along-route at the end of each
   /// Route step, used to derive a step index without re-matching by
   /// step geometry.
-  RouteTracker(List<({double x, double y})> points, {List<double> stepBoundariesM = const []})
+  RouteTracker(List<({double x, double y})> points,
+      {List<double> stepBoundariesM = const []})
       : assert(points.length >= 2, 'RouteTracker needs at least 2 points'),
         _points = points,
         _stepBoundariesM = stepBoundariesM,
@@ -130,7 +132,9 @@ class RouteTracker {
     if (_stepBoundariesM.isNotEmpty) {
       stepIndex = stepIndex.clamp(0, _stepBoundariesM.length - 1);
     }
-    final nextBoundary = stepIndex < _stepBoundariesM.length ? _stepBoundariesM[stepIndex] : totalDistanceM;
+    final nextBoundary = stepIndex < _stepBoundariesM.length
+        ? _stepBoundariesM[stepIndex]
+        : totalDistanceM;
 
     final remaining = (totalDistanceM - bestArc).clamp(0.0, totalDistanceM);
 
@@ -141,7 +145,9 @@ class RouteTracker {
       distanceToNextStepM: (nextBoundary - bestArc).clamp(0.0, totalDistanceM),
       currentStepIndex: stepIndex,
       offRoute: _offRouteStreak >= _offRouteStreakToTrigger,
-      arrived: remaining < _arrivalThresholdM,
+      arrived: remaining < _arrivalThresholdM &&
+          sqrt(pow(x - _points.last.x, 2) + pow(y - _points.last.y, 2)) <
+              _arrivalThresholdM,
     );
   }
 }

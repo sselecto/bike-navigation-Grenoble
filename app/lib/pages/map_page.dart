@@ -93,6 +93,84 @@ class _MapPageState extends State<MapPage> {
     _fitToRoute(notifier);
   }
 
+  Future<void> _openSettings() => showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheetContext) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+            child: Consumer<Notifier>(
+              builder: (context, notifier, _) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Image.asset('assets/branding/navigation_velo_mark.png',
+                        width: 42, height: 42),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text('Réglages de l’écran du vélo',
+                          style: TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w600)),
+                    ),
+                  ]),
+                  const SizedBox(height: 6),
+                  const Text(
+                      'Choisis le délai avant extinction automatique. Pendant un trajet, l’écran reste allumé. Le toucher le rallume.'),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [5, 10, 15, 20, 30, 40].map((seconds) {
+                      final selected = notifier.screenTimeoutSeconds == seconds;
+                      return ChoiceChip(
+                        label: Text('$seconds s'),
+                        selected: selected,
+                        onSelected: (_) =>
+                            notifier.setScreenTimeoutSeconds(seconds),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    notifier.bleConnected
+                        ? 'Réglage envoyé à l’écran.'
+                        : 'Le réglage sera envoyé à la prochaine connexion Bluetooth.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const Divider(height: 24),
+                  Text(
+                    'Notifications sur l’écran du vélo',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Android demande un accès aux notifications. L’application transmet uniquement les aperçus des SMS et de WhatsApp, sans les enregistrer.',
+                  ),
+                  const SizedBox(height: 6),
+                  FilledButton.tonalIcon(
+                    onPressed: notifier.openNotificationAccessSettings,
+                    icon: Icon(notifier.notificationAccessGranted
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_outlined),
+                    label: Text(notifier.notificationAccessGranted
+                        ? 'Accès aux notifications activé'
+                        : 'Autoriser les notifications'),
+                  ),
+                  Text(
+                    notifier.notificationAccessGranted
+                        ? 'Les aperçus s’affichent brièvement si Bluetooth est connecté.'
+                        : 'Active « Navigation vélo » dans les accès aux notifications Android.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
   Future<void> _start(Notifier notifier) async {
     await notifier.startNavigation();
     if (!mounted) return;
@@ -179,39 +257,16 @@ class _MapPageState extends State<MapPage> {
                 _buildRouteBadges(routeOptions, notifier),
               if (notifier.destinationName.isNotEmpty)
                 _buildBottomCard(notifier),
-              Positioned(
-                right: 8,
-                bottom: notifier.destinationName.isEmpty ? 8 : 300,
-                child: DefaultTextStyle(
-                  style: TextStyle(
-                    fontSize: 9,
-                    color: Colors.black87,
-                    shadows: [
-                      Shadow(
-                        color: Colors.white.withValues(alpha: 0.9),
-                        blurRadius: 3,
-                      ),
-                    ],
+              if (notifier.destinationName.isEmpty)
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 8,
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: _buildAttribution(),
                   ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    InkWell(
-                      onTap: () => launchUrl(
-                        Uri.parse('https://www.openstreetmap.org/copyright'),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      child: const Text('© OpenStreetMap'),
-                    ),
-                    const Text(' · '),
-                    InkWell(
-                      onTap: () => launchUrl(
-                        Uri.parse('https://brouter.de/brouter-web/'),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      child: const Text('Routage BRouter'),
-                    ),
-                  ]),
                 ),
-              ),
             ],
           );
         },
@@ -248,6 +303,36 @@ class _MapPageState extends State<MapPage> {
       },
     );
   }
+
+  Widget _buildAttribution() => DefaultTextStyle(
+        style: TextStyle(
+          fontSize: 9,
+          color: Colors.black87,
+          shadows: [
+            Shadow(
+              color: Colors.white.withValues(alpha: 0.9),
+              blurRadius: 3,
+            ),
+          ],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          InkWell(
+            onTap: () => launchUrl(
+              Uri.parse('https://www.openstreetmap.org/copyright'),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: const Text('© OpenStreetMap'),
+          ),
+          const Text(' · '),
+          InkWell(
+            onTap: () => launchUrl(
+              Uri.parse('https://brouter.de/brouter-web/'),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: const Text('Routage BRouter'),
+          ),
+        ]),
+      );
 
   Widget _buildTopBar(Notifier notifier) {
     return Positioned(
@@ -295,6 +380,17 @@ class _MapPageState extends State<MapPage> {
               BleStatusBadge(
                   status: notifier.bleStatus,
                   onRetry: notifier.retryBleConnection),
+              const SizedBox(width: 4),
+              Material(
+                color: Colors.white,
+                elevation: 3,
+                shape: const CircleBorder(),
+                child: IconButton(
+                  tooltip: 'Réglages',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: _openSettings,
+                ),
+              ),
             ],
           ),
         ),
@@ -391,83 +487,95 @@ class _MapPageState extends State<MapPage> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
         child: SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.55),
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        notifier.destinationName,
-                        style: Theme.of(context).textTheme.titleMedium,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: notifier.clearSelectedDestination),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (notifier.isFetchingRoute)
-                  const Center(
-                      child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: 8),
-                          child: CircularProgressIndicator()))
-                else if (route == null)
-                  const Text('Aucun itinéraire trouvé.')
-                else ...[
-                  if (notifier.routeOptions.length > 1) ...[
-                    SizedBox(
-                      height: 74,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: notifier.routeOptions.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 8),
-                        itemBuilder: (context, index) {
-                          final option = notifier.routeOptions[index];
-                          final selected =
-                              index == notifier.selectedRouteOptionIndex;
-                          return ChoiceChip(
-                            selected: selected,
-                            onSelected: (_) =>
-                                notifier.selectRouteOption(index),
-                            label: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(option.modeLabel),
-                                Text(
-                                    _formatDuration(
-                                        option.totalDurationSeconds),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            notifier.destinationName,
+                            style: Theme.of(context).textTheme.titleMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: notifier.clearSelectedDestination),
+                      ],
                     ),
                     const SizedBox(height: 8),
+                    if (notifier.isFetchingRoute)
+                      const Center(
+                          child: Padding(
+                              padding: EdgeInsets.symmetric(vertical: 8),
+                              child: CircularProgressIndicator()))
+                    else if (route == null)
+                      const Text('Aucun itinéraire trouvé.')
+                    else ...[
+                      if (notifier.routeOptions.length > 1) ...[
+                        SizedBox(
+                          height: 74,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: notifier.routeOptions.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, index) {
+                              final option = notifier.routeOptions[index];
+                              final selected =
+                                  index == notifier.selectedRouteOptionIndex;
+                              return ChoiceChip(
+                                selected: selected,
+                                onSelected: (_) =>
+                                    notifier.selectRouteOption(index),
+                                label: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(option.modeLabel),
+                                    Text(
+                                        _formatDuration(
+                                            option.totalDurationSeconds),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Text(
+                        '${showingOptions ? '${route.modeLabel} · ' : ''}'
+                        '${_formatDistance(route.totalDistanceMeters)} · ${_formatDuration(_displayDurationSeconds(route, cycling, speedMps))} · '
+                        '${route.steps.length} étapes',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton(
+                        onPressed: () => _start(notifier),
+                        style: ElevatedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48)),
+                        child: const Text('Démarrer'),
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: _buildAttribution(),
+                      ),
+                    ],
                   ],
-                  Text(
-                    '${showingOptions ? '${route.modeLabel} · ' : ''}'
-                    '${_formatDistance(route.totalDistanceMeters)} · ${_formatDuration(_displayDurationSeconds(route, cycling, speedMps))} · '
-                    '${route.steps.length} étapes',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () => _start(notifier),
-                    style: ElevatedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48)),
-                    child: const Text('Démarrer'),
-                  ),
-                ],
-              ],
+                ),
+              ),
             ),
           ),
         ),

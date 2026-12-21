@@ -49,6 +49,9 @@ STYLE = {
     5: {"color": ROAD_MINOR, "width_m": 3.5},   # path/track
     6: {"color": BLUE, "width_m": 8.5},         # water (rivers/canals)
     7: {"color": (0x00, 0xD5, 0xFF), "width_m": 5.0},  # signed bicycle routes
+    8: {"color": (0xC5, 0xC5, 0xC5), "width_m": 2.5},  # service
+    9: {"color": (0xB8, 0xB8, 0xB8), "width_m": 2.0},  # footway
+    10: {"color": (0xA8, 0xA8, 0xA8), "width_m": 2.0},  # steps
 }
 MIN_ROAD_WIDTH_PX = 1.0  # floor so roads don't vanish when zoomed way out
 

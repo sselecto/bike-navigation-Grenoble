@@ -1,7 +1,7 @@
 name: bike_navigation
 description: "Bike Navigation"
 publish_to: 'none'
-version: 1.0.0+6
+version: 1.0.0+24
 
 environment:
   sdk: ^3.5.3
@@ -26,3 +26,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/map.bin
+    - assets/branding/navigation_velo_mark.png
+    - assets/branding/navigation_velo_wordmark.svg
+    - assets/branding/app_icon_1024.png

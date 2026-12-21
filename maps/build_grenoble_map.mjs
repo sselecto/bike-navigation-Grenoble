@@ -14,20 +14,23 @@ const parseOSM = (await import('./tools/osm-pbf-parser.mjs')).default;
 
 const origin = { lat: 45.1885, lon: 5.7245 };
 const cosLat = Math.cos(origin.lat * Math.PI / 180);
-const limit = 32700;
+// 125 x 115 km local coverage, centered on Grenoble and inside France.
+// Keep the source simplification at 2 m so the street/path detail is unchanged.
+const limitX = 62500;
+const limitY = 57500;
 const classes = { motorway:0,motorway_link:0,trunk:0,trunk_link:0,primary:1,primary_link:1,
   secondary:2,secondary_link:2,tertiary:2,tertiary_link:2,residential:3,unclassified:3,
   living_street:3,cycleway:4,path:5,track:5,bridleway:5,pedestrian:5 };
 const water = new Set(['river','canal']);
 const nodes = new Map(), ways = new Map(), routes = [];
-const inBounds = ll => Math.abs((ll.lon-origin.lon)*111320*cosLat)<=limit && Math.abs((ll.lat-origin.lat)*111195)<=limit;
+const inBounds = ll => Math.abs((ll.lon-origin.lon)*111320*cosLat)<=limitX && Math.abs((ll.lat-origin.lat)*111195)<=limitY;
 const parser = parseOSM();
 let seen={node:0,way:0,relation:0};
 parser.on('data', items => {
   for (const e of items) {
     seen[e.type]++;
     if (e.type==='node') {
-      if (Math.abs((e.lon-origin.lon)*111320*cosLat)<=limit+3000 && Math.abs((e.lat-origin.lat)*111195)<=limit+3000)
+      if (Math.abs((e.lon-origin.lon)*111320*cosLat)<=limitX+3000 && Math.abs((e.lat-origin.lat)*111195)<=limitY+3000)
         nodes.set(e.id,[e.lon,e.lat]);
     } else if (e.type==='way') {
       const tags=e.tags||{}; const highway=tags.highway;
@@ -59,7 +62,7 @@ function simplify(p,eps=2) {
 }
 function clipSegment(a,b){
   let t0=0,t1=1,dx=b[0]-a[0],dy=b[1]-a[1];
-  for(const [p,q] of [[-dx,a[0]+limit],[dx,limit-a[0]],[-dy,a[1]+limit],[dy,limit-a[1]]]){
+  for(const [p,q] of [[-dx,a[0]+limitX],[dx,limitX-a[0]],[-dy,a[1]+limitY],[dy,limitY-a[1]]]){
     if(p===0){if(q<0)return null;continue;}const t=q/p;if(p<0){if(t>t1)return null;if(t>t0)t0=t;}else{if(t<t0)return null;if(t<t1)t1=t;}}
   return [[a[0]+t0*dx,a[1]+t0*dy],[a[0]+t1*dx,a[1]+t1*dy]];
 }
@@ -89,8 +92,10 @@ chunks.push(u32(0)); // no filled polygons in this lightweight PBF extraction
 chunks.push(u32(kept.length));
 for(const w of kept){const cx=w.pts.reduce((s,p)=>s+p[0],0)/w.pts.length,cy=w.pts.reduce((s,p)=>s+p[1],0)/w.pts.length;
   const rad=Math.min(65535,Math.round(Math.max(...w.pts.map(p=>Math.hypot(p[0]-cx,p[1]-cy)))));
-  const h=Buffer.alloc(9);h.writeUInt8(w.cls);h.writeInt16LE(i16(cx),1);h.writeInt16LE(i16(cy),3);h.writeUInt16LE(rad,5);h.writeUInt16LE(w.pts.length,7);chunks.push(h);
-  const b=Buffer.alloc(w.pts.length*4);w.pts.forEach((p,i)=>{b.writeInt16LE(i16(p[0]),i*4);b.writeInt16LE(i16(p[1]),i*4+2);});chunks.push(b);
+  // Outer features use 2 m units, keeping the full coverage within int16.
+  const scale=w.pts.some(p=>Math.abs(p[0])>32760||Math.abs(p[1])>32760)?2:1;
+  const h=Buffer.alloc(9);h.writeUInt8(w.cls|(scale===2?128:0));h.writeInt16LE(i16(cx/scale),1);h.writeInt16LE(i16(cy/scale),3);h.writeUInt16LE(Math.ceil(rad/scale),5);h.writeUInt16LE(w.pts.length,7);chunks.push(h);
+  const b=Buffer.alloc(w.pts.length*4);w.pts.forEach((p,i)=>{b.writeInt16LE(i16(p[0]/scale),i*4);b.writeInt16LE(i16(p[1]/scale),i*4+2);});chunks.push(b);
 }
 const map=Buffer.concat(chunks);fs.writeFileSync(path.join(here,'map.bin'),map);
 fs.writeFileSync(path.join(here,'..','app','assets','map.bin'),map);
@@ -100,3 +105,10 @@ header.push('};','');fs.writeFileSync(path.join(here,'..','firmware','src','map_
 console.log(`OSM objects: ${JSON.stringify(seen)}`);
 console.log(`Véloroutes (relations): ${routes.length}; map features: ${kept.length}; route ways: ${routeIds.size}`);
 console.log(`Wrote maps/map.bin and app/assets/map.bin (${map.length.toLocaleString()} bytes), plus firmware/src/map_data.h`);
+
+// Release the large OSM indexes before reading the extract for surfaces.
+nodes.clear(); ways.clear(); routes.length=0; kept.length=0; chunks.length=0;
+if (globalThis.gc) globalThis.gc();
+await import('./add_areas.mjs');
+
+await import('./add_local_paths.mjs');

@@ -1,0 +1,10 @@
+* text=auto
+
+*.bin binary
+*.pbf binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.stl binary
+*.STL binary
+*.tgz binary

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bike_navigation/services/ble_protocol.dart';
@@ -15,29 +16,51 @@ void main() {
     });
 
     test('matches build_map.py for a nearby point', () {
-      final p = projectLatLon(51.4832, -0.1737);
-      expect(p.x, closeTo(-1135.7312328333194, 1e-6));
-      expect(p.y, closeTo(433.66021391316343, 1e-6));
+      final p = projectLatLon(45.191, 5.73);
+      expect(p.x, closeTo(431.02171248656333, 1e-6));
+      expect(p.y, closeTo(277.9873166119341, 1e-6));
     });
 
     test('matches build_map.py for a farther, mixed-direction point', () {
-      final p = projectLatLon(51.4700, -0.1500);
-      expect(p.x, closeTo(505.5389024197094, 1e-6));
-      expect(p.y, closeTo(-1034.1128177947514, 1e-6));
+      final p = projectLatLon(45.18, 5.72);
+      expect(p.x, closeTo(-352.6541283980783, 1e-6));
+      expect(p.y, closeTo(-945.1568764785217, 1e-6));
     });
   });
 
   group('buildTelemetry', () {
-    test('packs to exactly 12 bytes matching the wire format', () {
-      final bytes = buildTelemetry(xMeters: 123.45, yMeters: -67.89, headingDeg: 90.1, mode: modeNav);
-      expect(bytes.length, 12);
+    test('packs telemetry and the next turn matching the wire format', () {
+      final bytes = buildTelemetry(
+          xMeters: 123.45,
+          yMeters: -67.89,
+          headingDeg: 90.1,
+          mode: modeNav,
+          turnCode: 5,
+          turnDistance: 28);
+      expect(bytes.length, 15);
       final data = ByteData.sublistView(bytes);
       expect(data.getUint8(0), kPacketTelemetry);
       expect(data.getInt32(1, Endian.little), 12345); // 123.45m -> 12345cm
       expect(data.getInt32(5, Endian.little), -6789); // -67.89m -> -6789cm
-      expect(data.getInt16(9, Endian.little), 901); // 90.1deg -> 901 decidegrees
+      expect(
+          data.getInt16(9, Endian.little), 901); // 90.1deg -> 901 decidegrees
       expect(data.getUint8(11), modeNav);
+      expect(data.getUint8(12), 5);
+      expect(data.getUint16(13, Endian.little), 28);
     });
+  });
+
+  test('packs trip statistics', () {
+    final data = ByteData.sublistView(buildTripStats(
+        tripMeters: 6300,
+        totalMeters: 482700,
+        elapsedSeconds: 1440,
+        arrivalMinute: 942));
+    expect(data.getUint8(0), 0x07);
+    expect(data.getUint32(1, Endian.little), 6300);
+    expect(data.getUint32(5, Endian.little), 482700);
+    expect(data.getUint32(9, Endian.little), 1440);
+    expect(data.getUint16(13, Endian.little), 942);
   });
 
   group('buildRouteStart', () {
@@ -75,6 +98,30 @@ void main() {
     test('are single-byte packets with the right type', () {
       expect(buildRouteEnd(), Uint8List.fromList([kPacketRouteEnd]));
       expect(buildRouteClear(), Uint8List.fromList([kPacketRouteClear]));
+    });
+  });
+
+  group('notification packets', () {
+    test('encodes only the displayed title and message as UTF-8', () {
+      final packet = buildNotificationPacket('WhatsApp · Élodie', 'Salut 🚲');
+      expect(packet[0], 0x09);
+      expect(packet[1], 19);
+      expect(packet[2], 10);
+      expect(
+          utf8.decode(packet.sublist(3, 3 + packet[1])), 'WhatsApp · Élodie');
+      expect(utf8.decode(packet.sublist(3 + packet[1])), 'Salut 🚲');
+      expect(packet.length, lessThanOrEqualTo(123));
+    });
+
+    test('truncates long text without breaking UTF-8 characters', () {
+      final packet = buildNotificationPacket('WhatsApp', '🚲' * 200);
+      expect(packet[2], lessThanOrEqualTo(96));
+      expect(packet.length, lessThanOrEqualTo(123));
+      expect(() => utf8.decode(packet.sublist(11)), returnsNormally);
+    });
+
+    test('builds a clear packet', () {
+      expect(buildNotificationClearPacket(), [0x0A]);
     });
   });
 }

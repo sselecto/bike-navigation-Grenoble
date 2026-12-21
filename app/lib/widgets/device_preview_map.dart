@@ -135,7 +135,7 @@ class _DevicePreviewPainter extends CustomPainter {
     double Function(double, double) sy,
     double pxPerM,
   ) {
-    for (var cls = 0; cls < roadStyles.length; cls++) {
+    for (final cls in roadDrawOrder) {
       final style = roadStyles[cls];
       final path = Path();
       var any = false;

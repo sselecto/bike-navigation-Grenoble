@@ -23,7 +23,7 @@ struct RoadStyle {
 };
 
 // class 0..7 -> ... water, mapped bicycle-route relation
-static const RoadStyle ROAD_STYLES[8] = {
+static const RoadStyle ROAD_STYLES[11] = {
   { ROAD_MAJOR,  10.0f },
   { ROAD_MAJOR,  7.0f },
   { ROAD_MEDIUM, 7.0f },
@@ -32,6 +32,20 @@ static const RoadStyle ROAD_STYLES[8] = {
   { ROAD_MINOR,  3.5f },
   { COLOR_BLUE,  8.5f },
   { RGB565(0x00, 0xD5, 0xFF), 5.0f },  // signed OSM bicycle routes
+  { RGB565(0xC5, 0xC5, 0xC5), 2.5f },  // service roads
+  { RGB565(0xB8, 0xB8, 0xB8), 2.0f },  // footways
+  { RGB565(0xA8, 0xA8, 0xA8), 2.0f },  // steps
+};
+
+// High-visibility colors keep water, greenery, cycle routes and the route distinct.
+static const uint16_t HIGH_ROAD_COLORS[11] = {
+  RGB565(0xFF,0xFF,0xFF), RGB565(0xFF,0xFF,0xFF), RGB565(0xF2,0xF2,0xF2),
+  RGB565(0xDD,0xDD,0xDD), RGB565(0xDD,0xDD,0xDD), RGB565(0xC8,0xC8,0xC8),
+  RGB565(0x19,0x91,0xFF), RGB565(0x00,0xF5,0xFF), RGB565(0xBB,0xBB,0xBB),
+  RGB565(0xAA,0xAA,0xAA), RGB565(0x99,0x99,0x99)
+};
+static const uint16_t HIGH_AREA_COLORS[2] = {
+  RGB565(0x24,0x54,0x2C), RGB565(0x19,0x91,0xFF)
 };
 
 static const float MIN_ROAD_WIDTH_PX = 1.0f;  // floor so roads don't vanish when zoomed way out
@@ -102,14 +116,14 @@ static inline void chevronWorldPoints(float baseX, float baseY, float fx, float 
 // we have any heading value (even a stale/default one from the phone), it's
 // good enough to point the "you are here" marker with.
 void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float viewRadiusM,
-             const RoutePoint* routePts, uint16_t routeCount, bool hasHeading) {
+             const RoutePoint* routePts, uint16_t routeCount, bool hasHeading, bool northUp = false, bool highVisibility = false) {
   const float pxPerM = (float)MAP_SCREEN_CX / viewRadiusM;
   // Bearings (0=north, clockwise) map to world vectors as (sin, cos), not (cos, sin)
   // like standard math angles — rotating by -heading here would actually rotate
   // bearing-space vectors by the wrong sign (it works out to a spurious 2x-heading
   // rotation, not a no-op or a mirror). +heading is the correct angle to align
   // "the way you're facing" with "screen up".
-  const float theta = headingDeg * DEG_TO_RAD;
+  const float theta = (northUp ? 0.0f : headingDeg) * DEG_TO_RAD;
   const float cosT = cosf(theta);
   const float sinT = sinf(theta);
 
@@ -147,7 +161,7 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
       continue;
     }
 
-    uint16_t color = POLY_FILL_COLORS[cls];
+    uint16_t color = highVisibility ? HIGH_AREA_COLORS[cls] : POLY_FILL_COLORS[cls];
     for (uint16_t t = 0; t < triCount; t++) {
       float ax = (float)mapReadI16(p), ay = (float)mapReadI16(p + 2);
       float bx = (float)mapReadI16(p + 4), by = (float)mapReadI16(p + 6);
@@ -164,10 +178,11 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
   uint32_t wayCount = mapReadU32(p);
   p += 4;
   for (uint32_t i = 0; i < wayCount && p < end; i++) {
-    uint8_t cls = p[0];
-    int16_t cx = mapReadI16(p + 1);
-    int16_t cy = mapReadI16(p + 3);
-    uint16_t radius = mapReadU16(p + 5);
+    uint8_t cls = p[0] & 0x7f;
+    float scale = (p[0] & 0x80) ? 2.0f : 1.0f;
+    float cx = mapReadI16(p + 1) * scale;
+    float cy = mapReadI16(p + 3) * scale;
+    float radius = mapReadU16(p + 5) * scale;
     uint16_t pointCount = mapReadU16(p + 7);
     p += 9;
 
@@ -183,16 +198,18 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
 
     const RoadStyle &style = ROAD_STYLES[cls];
     float widthPx = style.widthM * pxPerM;
-    if (widthPx < MIN_ROAD_WIDTH_PX) widthPx = MIN_ROAD_WIDTH_PX;
+    const float minimumWidth = highVisibility ? 1.5f : MIN_ROAD_WIDTH_PX;
+    if (widthPx < minimumWidth) widthPx = minimumWidth;
+    const uint16_t roadColor = highVisibility ? HIGH_ROAD_COLORS[cls] : style.color;
     float prevSx = 0, prevSy = 0;
     bool havePrev = false;
     for (uint16_t j = 0; j < pointCount; j++) {
-      float wx = (float)mapReadI16(p), wy = (float)mapReadI16(p + 2);
+      float wx = (float)mapReadI16(p) * scale, wy = (float)mapReadI16(p + 2) * scale;
       p += 4;
       float sx = toScreenX(wx, wy), sy = toScreenY(wx, wy);
 
       if (havePrev) {
-        frame.drawWideLine(prevSx, prevSy, sx, sy, widthPx, style.color);
+        frame.drawWideLine(prevSx, prevSy, sx, sy, widthPx, roadColor);
       }
       prevSx = sx;
       prevSy = sy;
@@ -200,6 +217,8 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
     }
   }
 
+  const uint16_t routeBorder = highVisibility ? TFT_BLACK : COLOR_ROUTE_BORDER;
+  const uint16_t routeColor = highVisibility ? RGB565(0xFF,0xE5,0x00) : COLOR_ROUTE_CENTER;
   // --- Route overlay (drawn on top of the base map, under the "you are here" marker) ---
   // White border, orange line on top, no direction arrows.
   // Capped at a few hundred points (see ROUTE_MAX_POINTS in src.ino) so no per-route
@@ -210,7 +229,7 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
     for (uint16_t i = 1; i < routeCount; i++) {
       float sx = toScreenX(routePts[i].x, routePts[i].y);
       float sy = toScreenY(routePts[i].x, routePts[i].y);
-      frame.drawWideLine(prevSx, prevSy, sx, sy, ROUTE_BORDER_WIDTH_M * pxPerM, COLOR_ROUTE_BORDER);
+      frame.drawWideLine(prevSx, prevSy, sx, sy, ROUTE_BORDER_WIDTH_M * pxPerM, routeBorder);
       prevSx = sx;
       prevSy = sy;
     }
@@ -219,7 +238,7 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
     for (uint16_t i = 1; i < routeCount; i++) {
       float sx = toScreenX(routePts[i].x, routePts[i].y);
       float sy = toScreenY(routePts[i].x, routePts[i].y);
-      frame.drawWideLine(prevSx, prevSy, sx, sy, ROUTE_CENTER_WIDTH_M * pxPerM, COLOR_ROUTE_CENTER);
+      frame.drawWideLine(prevSx, prevSy, sx, sy, ROUTE_CENTER_WIDTH_M * pxPerM, routeColor);
       prevSx = sx;
       prevSy = sy;
     }
@@ -263,10 +282,10 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
         }
         // Dart-shaped quad = 2 triangles sharing the tip(0)-notch(2) diagonal,
         // which is the shape's axis of symmetry.
-        frame.fillTriangle(bsx[0], bsy[0], bsx[1], bsy[1], bsx[2], bsy[2], COLOR_CHEVRON_BORDER);
-        frame.fillTriangle(bsx[0], bsy[0], bsx[2], bsy[2], bsx[3], bsy[3], COLOR_CHEVRON_BORDER);
-        frame.fillTriangle(fsx[0], fsy[0], fsx[1], fsy[1], fsx[2], fsy[2], COLOR_CHEVRON_FILL);
-        frame.fillTriangle(fsx[0], fsy[0], fsx[2], fsy[2], fsx[3], fsy[3], COLOR_CHEVRON_FILL);
+        frame.fillTriangle(bsx[0], bsy[0], bsx[1], bsy[1], bsx[2], bsy[2], routeBorder);
+        frame.fillTriangle(bsx[0], bsy[0], bsx[2], bsy[2], bsx[3], bsy[3], routeBorder);
+        frame.fillTriangle(fsx[0], fsy[0], fsx[1], fsy[1], fsx[2], fsy[2], routeColor);
+        frame.fillTriangle(fsx[0], fsy[0], fsx[2], fsy[2], fsx[3], fsy[3], routeColor);
       }
       distSinceLast += segLen - posAlong;
     }
@@ -275,7 +294,16 @@ void drawMap(TFT_eSprite &frame, float posX, float posY, float headingDeg, float
   // "you are here" — fixed at the focus point. A triangle pointing up
   // (heading-up mode) once we have a direction to show it in; before that
   // there's nothing meaningful to point, so just a dot.
-  if (hasHeading) {
+  if (hasHeading && northUp) {
+    const float angle = headingDeg * DEG_TO_RAD;
+    const float fx = sinf(angle), fy = -cosf(angle);
+    const float rx = cosf(angle), ry = sinf(angle);
+    frame.fillTriangle(
+      (int16_t)(MAP_FOCUS_X + 16 * fx), (int16_t)(MAP_FOCUS_Y + 16 * fy),
+      (int16_t)(MAP_FOCUS_X - 12 * fx - 10 * rx), (int16_t)(MAP_FOCUS_Y - 12 * fy - 10 * ry),
+      (int16_t)(MAP_FOCUS_X - 12 * fx + 10 * rx), (int16_t)(MAP_FOCUS_Y - 12 * fy + 10 * ry),
+      YOU_ARE_HERE_COLOR);
+  } else if (hasHeading) {
     frame.fillTriangle(MAP_FOCUS_X, MAP_FOCUS_Y - 16,
                         MAP_FOCUS_X - 10, MAP_FOCUS_Y + 12,
                         MAP_FOCUS_X + 10, MAP_FOCUS_Y + 12,

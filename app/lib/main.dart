@@ -17,12 +17,24 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF173F5F),
+      brightness: Brightness.light,
+    ).copyWith(
+      secondary: const Color(0xFFFF9811),
+      surface: const Color(0xFFF7F9FA),
+    );
     return MaterialApp(
       title: 'Navigation à vélo',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+        colorScheme: colors,
         useMaterial3: true,
+        scaffoldBackgroundColor: colors.surface,
+        appBarTheme: AppBarTheme(
+          backgroundColor: colors.surface,
+          foregroundColor: colors.onSurface,
+        ),
       ),
       home: const MapPage(),
     );
