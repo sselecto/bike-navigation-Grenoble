@@ -1,150 +1,206 @@
-# Vélo Grenoble — navigation à vélo
+<div align="center">
 
-**Un remix du projet open source [Bike Navigation de Matthew Pidden](https://github.com/mattpidden/bike-navigation), adapté à Grenoble et à la France.** L’application Android calcule un itinéraire cyclable et transmet la position au petit écran fixé au vélo.
+<img src="app/assets/branding/app_icon_1024.png" alt="Logo Navigation vélo" width="132" />
 
-> Ce dépôt est une adaptation indépendante du projet d’origine. Il n’est pas publié ni maintenu par l’auteur d’origine.
->
-> **Statut : version de finition installée.** L’application Android 1.0.0+24 est compilée et installée sur le Motorola. Le firmware actuel est compilé et flashé avec vérification. Les fonctions de la version 1.0.0+24 restent à essayer après cette mise à jour. Le pourcentage de batterie reste une estimation de tension.
+# Navigation vélo — Grenoble
 
-## État du projet
+### Un guidage cyclable qui relie le téléphone à un écran rond fixé au vélo.
 
-- **Application Android :** version 1.0.0+24 compilée et installée sur le Motorola. La version précédente avait été essayée avec des recherches de destination; les nouvelles finitions et les itinéraires restent à vérifier sur le téléphone et lors de trajets réels.
-- **Carte :** couverture d’environ 125 × 115 km autour de Grenoble, intégrée à l’application et au firmware.
-- **Écran ESP32 :** firmware flashé sur la carte Waveshare; la connexion Bluetooth et le flash ont été vérifiés.
-- **Écran :** délai d’extinction réglable depuis le téléphone (5, 10, 15, 20, 30 ou 40 secondes); toucher pour rallumer. Le trajet garde l’écran allumé.
-- **Veille :** seul le rétroéclairage s’éteint. Un toucher le rallume.
+**Application Android · carte locale · écran ESP32-S3 · projet DIY open source**
 
-Les visuels conservés dans docs/images proviennent du projet d’origine et montrent sa démonstration à Londres. Ils ne représentent pas la carte de Grenoble de cette adaptation.
+[![Branche Grenoble](https://img.shields.io/badge/branche-main--Grenoble-12b8bb?style=for-the-badge)](https://github.com/sselecto/bike-navigation-France/tree/main-Grenoble)
+[![Flutter](https://img.shields.io/badge/Flutter-Android-1689d5?style=for-the-badge&logo=flutter&logoColor=white)](app/)
+[![ESP32-S3](https://img.shields.io/badge/Écran-ESP32--S3-20232a?style=for-the-badge)](firmware/)
+[![Carte](https://img.shields.io/badge/carte-Grenoble%20%2B%20environs-38a169?style=for-the-badge)](maps/)
 
-## Ce que cette adaptation apporte
+</div>
 
-- Textes de l’application traduits en français.
-- Carte hors ligne centrée sur Grenoble et ses environs : Voiron, Crolles, Vif, Vercors et Chartreuse.
-- Grands itinéraires cyclables cartographiés dans OpenStreetMap affichés en cyan.
-- Voies `path`, `track`, `cycleway`, itinéraires cyclables OSM et autres voies principales conservés sur la zone cartographiée. Les routes de service, chemins piétons et escaliers supplémentaires sont sélectionnés dans un rayon d’environ 15,5 km autour de Grenoble selon un budget mémoire. Les voies privées restent visibles et leurs droits d’accès dépendent des données du service de calcul.
-- Cinq profils d’itinéraire : rapide, faible trafic, voies cyclables cartographiées, sans escaliers et balade.
-- Recherche et calcul d’itinéraire sans clé API payante, avec les services publics OpenStreetMap Nominatim et BRouter.
-- Extinction du rétroéclairage après le délai choisi dans les réglages du téléphone; le tactile et le Bluetooth restent actifs pour rallumer l’écran.
-- Après une déconnexion Bluetooth, le trajet affiché est effacé et l’écran revient à « ATTENTE GPS… ».
-- Flèche permanente pendant le trajet et indication agrandie à l’approche du virage, affichée au maximum 10 secondes. Le seuil par défaut est 30 m et peut être réglé sur l’écran. Guidage vocal Android avec le moteur de synthèse vocale du téléphone.
-- Pourcentage de batterie calculé avec une courbe de tension et stabilisé par moyenne; cela reste une estimation.
+---
 
-Les profils cyclables dépendent des données OpenStreetMap et de BRouter : ils ne garantissent pas qu’un itinéraire évite toujours les grands axes. Le calcul d’itinéraire et la recherche d’adresses nécessitent une connexion Internet; la carte dessinée par l’écran est stockée localement.
+## Le projet en une minute
 
-## Onglet Trajet
+Navigation vélo est un projet de navigation DIY composé de deux appareils : le téléphone Android prépare et suit le trajet; l’écran rond Waveshare affiche la carte, la position et les indications de direction au guidon. Le téléphone et l’écran échangent les données en Bluetooth Low Energy.
 
-Sur l’écran rond, glisser vers la gauche affiche le trajet et glisser vers la droite revient à la carte. L’onglet affiche la distance GPS parcourue pendant le guidage, le temps écoulé, l’arrivée estimée et le cumul des trajets.
+Le dépôt présenté ici est **la version Grenoble**. La carte est centrée sur Grenoble et couvre aussi une grande partie des environs, avec les axes cartographiés, des chemins, des espaces verts, des cours d’eau et les itinéraires cyclables présents dans OpenStreetMap.
 
-Le cumul est enregistré sur le téléphone pendant le guidage et conservé entre les trajets. Les trajets antérieurs à cette fonctionnalité ne sont pas reconstitués. La distance et l’heure d’arrivée restent des estimations dépendantes du GPS et du calcul d’itinéraire.
+> Le projet est un remix de [Bike Navigation de Matthew Pidden](https://github.com/mattpidden/bike-navigation). Cette adaptation conserve les crédits, la licence et l’origine du projet; elle n’est ni publiée ni maintenue par Matthew Pidden.
 
-## Réglages sur l’écran
+## Aperçu visuel
 
-Depuis la carte, glisser vers la gauche pour ouvrir Trajet, qui se trouve à gauche. Glisser vers la droite ouvre Réglages, du côté droit. Glisser vers le bas ouvre l’historique des messages; glisser vers le haut ouvre Musique. Un balayage d’environ 25 pixels suffit.
+| L’écran du vélo, photographié en fonctionnement | Carte réellement embarquée |
+|:---:|:---:|
+| <img src="docs/images/esp32-grenoble-en-fonction.jpg" alt="Écran ESP32 affichant la carte sur une photo du téléphone" width="390" /> | <img src="docs/images/carte-grenoble-embarquee.png" alt="Rendu de la carte Grenoble depuis les données embarquées" width="640" /> |
+| Photo prise sur le téléphone, recadrée et légèrement éclaircie. L’écran affiche la carte et « ATTENTE GPS… ». | Rendu des données contenues dans `maps/map.bin`; ce n’est pas une capture de l’application Android ni une carte en ligne. |
 
-Les boutons Préc. et Suiv. parcourent les réglages. Les boutons − et + modifient la valeur affichée.
+Le rendu de carte est tiré des données livrées avec le firmware. Il donne une vue d’ensemble dense; sur le petit écran, la carte se consulte à des niveaux de zoom réglables.
 
-- Luminosité de 25 à 100 %.
-- Orientation selon le trajet ou le nord.
-- Zoom de la carte à 75, 150 ou 300 m.
-- Grande flèche de virage à 20, 30 ou 50 m.
-- Visibilité normale ou renforcée.
+## Ce que le système fait
 
-Les choix sont conservés dans la mémoire de l’ESP32. Le réglage de distance concerne la flèche de l’écran. La voix du téléphone conserve son seuil de 30 m.
+### Sur le téléphone Android
 
-## Notifications SMS et WhatsApp
+- Recherche d’une destination par adresse, nom de rue et numéro lorsque le service de géocodage trouve l’adresse.
+- Calcul d’itinéraires cyclables sans clé API commerciale, à partir de services publics OpenStreetMap et BRouter. Une connexion Internet est nécessaire pour la recherche et le calcul.
+- Cinq profils de trajet : **rapide**, **faible trafic**, **voies cyclables**, **sans escaliers** et **balade**.
+- Suivi GPS du trajet, distance parcourue, durée et heure d’arrivée estimée.
+- Recalcul du trajet lorsque le cycliste s’éloigne de l’itinéraire prévu.
+- Guidage vocal français par le moteur de synthèse vocale Android.
+- Recherche, choix du trajet et transfert des indications vers l’écran par Bluetooth Low Energy.
+- Commandes multimédia (titre, artiste, lecture/pause, précédent, suivant et volume) avec les lecteurs Android qui publient une session média compatible.
+- Réception des aperçus de SMS et WhatsApp par l’accès spécial aux notifications Android; historique récent visible sur l’écran du vélo.
+- Réglage du délai avant extinction du rétroéclairage de l’écran du vélo : **5, 10, 15, 20, 30 ou 40 secondes**.
 
-Sur Android, ouvrir Réglages dans l’application puis toucher Autoriser les notifications. Dans les réglages Android, activer l’accès de Navigation vélo. Android demande cet accès spécial avant de laisser lire les notifications. L’application filtre ensuite le contenu aux SMS Google Messages, SMS Android et WhatsApp. Le texte n’est pas enregistré par l’application.
+### Sur l’écran du vélo
 
-Quand Bluetooth est relié, l’ESP32 montre brièvement le titre et l’aperçu du message. Le bandeau reste dans la zone intérieure de l’écran rond pendant environ huit secondes. Une grande indication de virage garde la priorité d’affichage.
+- Carte circulaire dessinée localement depuis les données embarquées; l’écran n’a pas de GPS intégré.
+- Position et orientation transmises par le téléphone.
+- Flèche de direction permanente pendant le guidage et grande indication à l’approche d’un virage. L’indication rapprochée reste affichée jusqu’à environ 10 secondes; son seuil peut être réglé depuis l’écran.
+- Pages Carte, Trajet, Réglages, Messages et Musique, accessibles par gestes.
+- Veille du rétroéclairage après le délai choisi, avec réveil tactile. L’ESP32 et le Bluetooth restent actifs.
+- Indication de batterie en pourcentage estimé depuis la tension. Ce n’est pas une mesure de charge précise et l’écran n’indique pas de façon fiable si la batterie est en train de charger.
 
-Glisser vers le bas sur l’écran du vélo ouvre les quatre derniers messages reçus. Un balayage ferme l’historique. Il reste seulement en mémoire vive de l’ESP32 et est effacé au redémarrage. Les messages masqués dans les notifications par Android ou WhatsApp ne peuvent pas être transmis.
+## La carte de Grenoble
 
-## Musique
+La carte incluse couvre environ **125 × 115 km autour de Grenoble**. Selon le lieu, elle s’étend vers Voiron, Crolles, Vif, le Vercors et la Chartreuse. Elle réunit plusieurs types de données :
 
-Glisser vers le haut depuis une autre page ouvre Musique. L’écran affiche le titre, l’artiste, l’état lecture/pause et le volume. Les boutons volume −/+, précédent, lecture/pause et suivant commandent Android. Cela fonctionne avec Deezer et les autres lecteurs qui publient une session média Android; la compatibilité dépend des informations et commandes fournies par chaque lecteur.
+- routes principales et secondaires;
+- rues résidentielles et voies locales;
+- pistes cyclables, chemins et pistes répertoriés;
+- itinéraires cyclables cartographiés, mis en évidence en cyan;
+- parcs, bois et espaces de loisirs;
+- rivières, canaux et surfaces d’eau.
 
-Glisser vers le bas revient à la carte. L’accès aux sessions média utilise l’autorisation d’accès aux notifications déjà accordée à Navigation vélo. Les commandes et titres ne sont pas enregistrés.
+Le détail maximal n’est pas uniforme sur toute la zone : les chemins piétons, voies de service et escaliers supplémentaires ont été sélectionnés avec une priorité locale autour de Grenoble afin de respecter la mémoire disponible. Une voie absente ou mal classée dans les données OpenStreetMap ne peut pas être reconstituée par le firmware. Les profils et itinéraires dépendent aussi du graphe routier de BRouter.
 
-Quand l’application passe en arrière-plan, elle arrête le guidage affiché, efface le trajet sur l’ESP32 et revient à « ATTENTE GPS… ». Un service Android garde ensuite le Bluetooth actif pour les commandes musique. Android affiche une notification persistante. Si l’utilisateur force l’arrêt de l’application depuis les réglages Android, Android arrête aussi ce service; il faut rouvrir l’application pour le relancer.
+### Taille et mémoire
 
-Maintenir le doigt trois secondes au centre de la carte du vélo demande l’ouverture de l’assistant vocal du téléphone. Si l’application est fermée, Android affiche une action « Ouvrir l’assistant » dans la notification persistante; il faut la toucher pour ouvrir Gemini. Gemini doit être sélectionné comme assistant par défaut. Le micro et le haut-parleur restent ceux du téléphone.
+| Élément | Valeur actuelle |
+|---|---:|
+| Fichier de carte (`map.bin`) | 11 743 085 octets (environ 11,2 Mio) |
+| Surfaces cartographiques | 10 298 |
+| Voies cartographiques | 268 879 |
+| Partition firmware réservée | 12 582 912 octets (12 Mio) |
+| Firmware compilé de référence | 12 475 296 octets |
+| Marge firmware de référence | 107 616 octets |
+
+La partition de 12 Mio est proche de sa limite : chaque modification du firmware doit être recompilée et sa taille vérifiée avant tout flash. Cette marge concerne le binaire du firmware; le fichier source texte `firmware/src/map_data.h` est plus volumineux et n’est pas stocké tel quel dans la flash. La carte binaire est également livrée dans l’application et le dossier `maps/`.
 
 ## Matériel
 
-- Écran [Waveshare ESP32-S3-Touch-LCD-1.28](https://www.waveshare.com/esp32-s3-touch-lcd-1.28.htm), avec écran rond GC9A01, flash de 16 Mo, PSRAM de 2 Mo et capteur IMU.
-- Batterie LiPo compatible avec le connecteur de la carte.
-- Boîtier et support de guidon imprimés en 3D, modèles dans [cad/](cad/).
+- **Carte écran :** [Waveshare ESP32-S3-Touch-LCD-1.28](https://www.waveshare.com/esp32-s3-touch-lcd-1.28.htm)
+- **Processeur :** ESP32-S3
+- **Écran :** LCD rond 1,28 pouce, 240 × 240 pixels, tactile
+- **Mémoire configurée :** flash 16 Mo, PSRAM activée
+- **Liaison téléphone-écran :** Bluetooth Low Energy
+- **Position GPS :** fournie par le téléphone
+- **Énergie :** batterie compatible avec la carte Waveshare; le rétroéclairage peut s’éteindre pendant une pause
+- **Boîtier/support :** modèles STL et fichiers de conception dans [`cad/`](cad/)
 
-L’application fournit la position GPS et l’orientation au boîtier par Bluetooth Low Energy. L’écran n’a pas son propre GPS.
+## Installer et lancer l’application
 
-## Démarrer l’application Android
+### Prérequis
 
-1. Installer Flutter et les outils Android (Android Studio ou Android SDK).
-2. Dans un terminal, ouvrir le dossier app :
+- Un ordinateur avec Flutter installé et configuré pour Android.
+- Android SDK et outils de plateforme (ADB) installés.
+- Un téléphone Android. L’application n’est pas préinstallée par ce dépôt : il faut la compiler et l’installer.
 
-   ~~~sh
-   cd app
-   flutter pub get
-   flutter run
-   ~~~
+### Depuis le code source
 
-3. Autoriser l’accès à la localisation et au Bluetooth lorsqu’Android le demande.
+~~~sh
+cd app
+flutter pub get
+flutter run
+~~~
 
-Aucune clé Google ni fichier .env n’est nécessaire. La recherche d’adresses utilise Nominatim; les itinéraires cyclables sont fournis par BRouter. Ces services publics peuvent parfois être indisponibles.
+Autoriser la localisation et le Bluetooth lorsqu’Android le demande. Pour compiler un APK de diffusion :
 
-## Compiler le firmware de l’écran
+~~~sh
+flutter build apk --release
+~~~
+
+L’APK est créé sous `app/build/app/outputs/flutter-apk/app-release.apk`.
+
+### Autorisations et services
+
+La localisation sert au suivi GPS et au guidage. Android peut demander séparément l’autorisation Bluetooth à proximité. L’accès aux notifications est une autorisation spéciale activée dans les réglages Android; elle sert à transmettre les aperçus des SMS et WhatsApp et à lire les sessions média compatibles. Sans elle, les messages et certaines commandes média ne sont pas disponibles.
+
+La recherche d’adresse utilise Nominatim et le calcul d’itinéraire BRouter. Ces services publics peuvent être ralentis ou indisponibles. L’application ne contient pas de clé Google Maps payante.
+
+## Compiler le firmware ESP32
 
 1. Installer Arduino IDE, le cœur de cartes **esp32** par Espressif et la bibliothèque **TFT_eSPI**.
-2. Dans TFT_eSPI, sélectionner la configuration [Setup207_GC9A01.h](firmware/libaries/TFT_eSPI_Setups/Setup207_GC9A01.h) fournie par ce projet.
-3. Sélectionner **ESP32S3 Dev Module**, activer la PSRAM et choisir **16 MB** de flash.
-4. Utiliser la table de partitions [firmware/src/partitions.csv](firmware/src/partitions.csv). Elle réserve **12 Mio** à l’application et ne permet pas la mise à jour OTA.
-5. Compiler [firmware/src/src.ino](firmware/src/src.ino). Vérifier que l’image est inférieure à 12 Mio avant tout flashage.
+2. Configurer TFT_eSPI avec [`Setup207_GC9A01.h`](firmware/libaries/TFT_eSPI_Setups/Setup207_GC9A01.h).
+3. Choisir **ESP32S3 Dev Module**, activer la PSRAM et configurer la flash à **16 Mo**.
+4. Utiliser la table de partitions [`firmware/src/partitions.csv`](firmware/src/partitions.csv), qui réserve 12 Mio à l’application et ne permet pas la mise à jour OTA.
+5. Compiler [`firmware/src/src.ino`](firmware/src/src.ino). Vérifier que le fichier binaire tient dans les 12 Mio avant le flash.
 
-La partition du firmware réserve 12 Mio (12 582 912 octets). Sur la compilation flashée, le fichier binaire fait 12 475 296 octets; il reste donc 107 616 octets dans cette partition. Vérifier la taille après chaque compilation. Le délai de veille est envoyé par l’application en Bluetooth et enregistré sur le téléphone. Le pourcentage de batterie est une estimation par tension; la carte n’expose pas de signal de charge à un GPIO.
+Le firmware utilise la carte générée dans `firmware/src/map_data.h`. La génération de carte ci-dessous met à jour ce fichier ainsi que les copies destinées à l’application.
 
-La carte Waveshare mesure la tension de batterie sur GPIO1, mais le brochage documenté ne relie pas l’état de charge à un GPIO du microcontrôleur. L’écran ne peut donc pas encore afficher de façon fiable « en charge »; il faudrait ajouter une liaison matérielle au signal STAT du chargeur. Voir la [documentation Waveshare](https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.28) et son [schéma Rev3](https://files.waveshare.com/wiki/ESP32-S3-Touch-LCD-1.28/ESP32-S3-Touch-LCD-1.28-Sch.pdf).
+## Régénérer la carte
 
-## Carte de Grenoble
+Les fichiers cartographiques prêts à l’emploi sont déjà inclus. Pour reconstruire la carte à partir d’un extrait OpenStreetMap plus récent :
 
-La carte incluse couvre environ 125 × 115 km autour de Grenoble. Le fichier fait 11 743 085 octets et conserve une simplification de 2 m pour les voies principales. Le contrôle des copies trouve 10 298 surfaces et 268 879 voies. Le firmware utilise presque toute sa partition de 12 Mio; étendre la zone avec le même détail demanderait une optimisation du stockage ou une autre organisation de la carte. Les chemins piétons, voies de service et escaliers supplémentaires sont inclus dans la zone proche de Grenoble selon le budget défini par le générateur. Les fichiers générés sont déjà inclus : maps/map.bin, app/assets/map.bin et firmware/src/map_data.h.
-
-Pour recréer la carte avec un extrait plus récent :
-
-1. Télécharger l’extrait PBF Rhône-Alpes depuis [BBBike](https://download.bbbike.org/osm/).
-2. Le placer dans maps/grenoble_region.osm.pbf (ce gros fichier n’est pas inclus dans le dépôt).
+1. Télécharger un extrait régional auprès de [BBBike](https://download.bbbike.org/osm/).
+2. Le placer dans `maps/grenoble_region.osm.pbf` (le gros extrait source n’est pas versionné dans Git).
 3. Installer Node.js 20 ou plus récent.
-4. Depuis la racine du dépôt, lancer node maps/build_grenoble_map.mjs.
+4. À la racine du dépôt, exécuter :
 
-Le script met à jour les données de carte de l’application et du firmware. Pour voir la carte dans un aperçu, installer pygame avec python -m pip install pygame puis lancer python maps/visualiser.py.
+   ~~~sh
+   node maps/build_grenoble_map.mjs
+   ~~~
 
-## Organisation
+Le script génère les données cartographiques de `maps/`, `app/assets/` et `firmware/src/`. Le format binaire et les classes sont décrits dans [`maps/map_format.py`](maps/map_format.py). Pour vérifier que les copies sont valides et identiques :
 
-- app/ — application Flutter pour Android et iOS.
-- firmware/ — firmware Arduino pour l’ESP32-S3 et moteur d’affichage de la carte.
-- maps/ — générateur, format de carte, données déjà générées et aperçu.
-- cad/ — fichiers STL du boîtier et du support.
-- docs/images/ — visuels hérités du projet d’origine (démonstration à Londres).
+~~~sh
+python3 maps/check_map.py
+~~~
 
-## Crédits et licences
+## Tester et vérifier
 
-Le code de départ vient de [Matthew Pidden — mattpidden/bike-navigation](https://github.com/mattpidden/bike-navigation). Le projet d’origine est distribué sous licence MIT; le fichier [LICENSE](LICENSE) est conservé. La conception du boîtier et du support est créditée à Tom Pidden dans le projet d’origine.
+La checklist détaillée est dans [`docs/validation.md`](docs/validation.md). Elle distingue la compilation, l’installation et les essais réels. Les vérifications déjà consignées sont :
 
-Les données cartographiques dérivées d’OpenStreetMap sont © les contributeurs OpenStreetMap et distribuées selon l’[ODbL](https://www.openstreetmap.org/copyright). L’extrait régional est fourni par [BBBike](https://download.bbbike.org/osm/).
+- application Android **v1.0.0+24** compilée et installée sur le Motorola;
+- firmware compilé et flashé sur la carte Waveshare;
+- données cartographiques présentes dans les trois emplacements et contrôle de format réussi;
+- connexion Bluetooth et flash vérifiés.
 
-## Contribuer
+Ces points ne signifient pas que chaque finition a déjà été essayée en conditions réelles. Restent notamment à confirmer sur le vélo : le recalcul en changeant de chemin, la recherche de plusieurs types d’adresses, la veille/réactivation tactile dans chaque délai, les notifications, les commandes musique selon le lecteur, et l’autonomie réelle. Vérifier tout trajet et rester attentif à la circulation.
 
-Les contributions et signalements sont bienvenus. Avant de modifier le rendu de la carte, vérifier si le changement doit aussi être appliqué aux trois vues : firmware, aperçu Python et carte de l’application. Les détails du format binaire sont documentés dans [maps/map_format.py](maps/map_format.py).
+## Organisation du dépôt
 
-## Sécurité et limites
+| Dossier | Contenu |
+|---|---|
+| [`app/`](app/) | Application Flutter Android, ressources, logo, carte intégrée et outils de simulation |
+| [`firmware/`](firmware/) | Programme Arduino pour ESP32-S3, rendu d’écran et données embarquées |
+| [`maps/`](maps/) | Générateur, format, carte binaire et contrôle des données |
+| [`cad/`](cad/) | Modèles 3D du boîtier et de la fixation |
+| [`docs/`](docs/) | Validation, simulation et visuels du projet |
 
-Ce projet de loisir n’est pas un appareil de navigation certifié. Les cartes et itinéraires peuvent être incomplets ou incorrects. Vérifier le trajet et respecter le code de la route; ne pas suivre aveuglément les indications affichées.
+## Limites à connaître
 
-## Vérifications avant la dernière sortie
+- Le projet est un prototype DIY, pas un appareil de navigation certifié.
+- Les données OpenStreetMap et les itinéraires peuvent être incomplets, modifiés ou incorrects.
+- La recherche et le calcul d’itinéraire nécessitent Internet; l’affichage de la carte locale ne dépend pas d’un chargement de tuiles en ligne.
+- Le téléphone fournit le GPS; sans téléphone relié, l’écran ne peut pas suivre la position.
+- Le pourcentage de batterie est une estimation par tension. La détection de charge nécessite un signal matériel supplémentaire.
+- Les noms et aperçus de message dépendent de ce qu’Android expose dans la notification; l’application ne peut pas afficher le contenu masqué par Android ou l’application de messagerie.
+- Les fonctions multimédia dépendent des commandes annoncées par le lecteur Android. Deezer ou un autre service peut limiter certaines commandes selon sa session.
+- Le firmware ne peut pas être mis à jour par OTA avec la partition actuelle; le flash se fait par USB.
+- La grosse marge de flash est faible : vérifier chaque binaire avant de le téléverser.
 
-La checklist [de validation](docs/validation.md) décrit les tests logiciels et les vérifications à faire sur le vélo.
+## Crédits, licence et données cartographiques
 
-## Simulation hors ligne
+Ce projet adapte [Bike Navigation — Matthew Pidden](https://github.com/mattpidden/bike-navigation). Les crédits et la licence MIT du projet d’origine sont conservés dans [`LICENSE`](LICENSE). Le matériel de conception repris du projet de départ reste attribué à ses auteurs.
 
-Ouvrir [la simulation interactive](docs/navigation-simulation.html) dans un navigateur. Elle propose un trajet normal et un détour avec recalcul sur une carte schématique.
+Les données dérivées d’OpenStreetMap sont © les contributeurs OpenStreetMap et sont distribuées sous licence [ODbL](https://www.openstreetmap.org/copyright). Les extraits sont fournis par [BBBike](https://download.bbbike.org/osm/). Pour la carte et la recherche, respecter les conditions d’utilisation et le débit des services publics utilisés.
 
-Pour la régénérer depuis `app/`, lancer `dart tool/simulate_navigation.dart` après `flutter pub get`. La simulation utilise des positions fictives et ne pilote aucun appareil.
+## Simulation
+
+Une simulation de navigation (positions fictives, sans appareil connecté) est disponible dans [`docs/navigation-simulation.html`](docs/navigation-simulation.html). Elle illustre un trajet normal et un détour avec recalcul; ce n’est pas un simulateur GPS certifié.
+
+---
+
+<div align="center">
+
+**Projet amateur — Grenoble · vélo · cartographie libre**
+
+</div>
