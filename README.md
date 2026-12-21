@@ -84,6 +84,14 @@ Le détail maximal n’est pas uniforme sur toute la zone : les chemins piétons
 
 La partition de 12 Mio est proche de sa limite : chaque modification du firmware doit être recompilée et sa taille vérifiée avant tout flash. Cette marge concerne le binaire du firmware; le fichier source texte `firmware/src/map_data.h` est plus volumineux et n’est pas stocké tel quel dans la flash. La carte binaire est également livrée dans l’application et le dossier `maps/`.
 
+## Évolution envisagée : carte externe microSD
+
+Une carte microSD pourrait accueillir une carte Grenoble plus grande sans inclure tous ses octets dans le binaire du firmware. Le breakout Adafruit **ADA4682** est un exemple à étudier. Cette fonction n’est pas encore câblée ni implémentée : l’écran utilise aujourd’hui sa carte intégrée.
+
+Le projet propose d’abord une liaison SPI en 3,3 V, un lecteur sur des GPIO libres du connecteur Waveshare et un nouvel onglet « Carte externe » pour afficher la détection, l’état de lecture et la carte sélectionnée. Le firmware devra aussi remplacer la lecture directe de `MAP_DATA` par une interface capable de lire depuis la flash ou un fichier microSD, avec retour automatique à la carte interne en cas d’erreur. Le choix des broches doit attendre la vérification du schéma de la révision exacte de la carte.
+
+Le matériel nécessaire, le câblage à vérifier, les changements de firmware et les essais à faire sont détaillés dans [la fiche d’intégration microSD](docs/carte-externe-microsd.md).
+
 ## Matériel
 
 - **Carte écran :** [Waveshare ESP32-S3-Touch-LCD-1.28](https://www.waveshare.com/esp32-s3-touch-lcd-1.28.htm)
